@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>聖誕翻牌闖關遊戲</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #1e3a8a, #047857); /* Deep Blue to Forest Green */
+            color: #fef3c7; /* Pale Gold text */
+            padding: 1rem;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            overflow-y: auto;
+        }
+
+        .game-container {
+            width: 100%;
+            max-width: 900px;
+            padding: 1.5rem;
+            background-color: rgba(255, 255, 255, 0.15);
+            border-radius: 1.5rem;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5), inset 0 0 15px rgba(255, 255, 255, 0.3);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+        }
+
+        .card-grid {
+            display: grid;
+            gap: 0.5rem;
+            margin-top: 1rem;
+        }
+
+        .card {
+            aspect-ratio: 1 / 1;
+            perspective: 1000px;
+            cursor: pointer;
+            border: 3px solid #fef3c7;
+            border-radius: 0.75rem;
+            transition: transform 0.5s;
+        }
+
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            transition: transform 0.6s;
+            transform-style: preserve-3d;
+            border-radius: 0.5rem;
+        }
+
+        .card.flipped .card-inner {
+            transform: rotateY(180deg);
+        }
+
+        .card-front, .card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border-radius: 0.5rem;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 2.5rem; /* Default size, adjusted by JS for large grids */
+            font-weight: bold;
+        }
+        
+        @media (max-width: 640px) {
+            .card-front, .card-back {
+                font-size: 1.8rem;
+            }
+            .game-container {
+                padding: 1rem;
+            }
+        }
+
+        .card-back {
+            background-color: #ef4444; /* Christmas Red */
+            color: #fef3c7; /* Pale Gold */
+            box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.3);
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='90' font-size='100'%3E🎄%3C/text%3E%3C/svg%3E");
+            background-repeat: repeat;
+            background-size: 20%;
+            background-position: center;
+        }
+
+        .card-front {
+            background-color: #10b981; /* Christmas Green */
+            color: white;
+            transform: rotateY(180deg);
+        }
+
+        .card.matched .card-inner {
+            opacity: 0.6;
+            pointer-events: none;
+        }
+
+        /* Modal Styles */
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.7);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+
+        .modal-content {
+            background: linear-gradient(to top right, #fef3c7, #fed7aa); /* Gold gradient */
+            padding: 2.5rem;
+            border-radius: 1.5rem;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
+            color: #3f0f0f;
+            max-width: 90%;
+            transform: scale(0.8);
+            opacity: 0;
+            transition: transform 0.3s ease-out, opacity 0.3s ease-out;
+        }
+        .modal.open .modal-content {
+            transform: scale(1);
+            opacity: 1;
+        }
+        
+        .reward-icon {
+            font-size: 4rem;
+            margin-bottom: 1rem;
+            animation: bounce 1s infinite alternate;
+        }
+        
+        @keyframes bounce {
+            from { transform: translateY(0); }
+            to { transform: translateY(-15px); }
+        }
+    </style>
+</head>
+<body class="bg-gray-900">
+
+    <!-- Game Container -->
+    <div class="game-container">
+        <h1 id="app-title" class="text-3xl sm:text-4xl font-extrabold text-center mb-4 text-yellow-300">
+            聖誕翻牌挑戰
+        </h1>
+
+        <div class="flex justify-between items-center p-3 bg-red-800 rounded-xl shadow-lg mb-4">
+            <div class="text-lg font-semibold">關卡: <span id="level-display" class="text-yellow-300">1</span></div>
+            <div class="text-lg font-semibold">配對: <span id="matches-display" class="text-yellow-300">0</span></div>
+        </div>
+
+        <div id="card-grid" class="card-grid">
+            <!-- Cards will be inserted here by JavaScript -->
+        </div>
+
+        <div id="reward-panel" class="mt-6 p-4 bg-green-800 rounded-xl shadow-lg">
+            <h2 class="text-xl font-bold mb-2 text-yellow-300">已獲聖誕獎勵:</h2>
+            <div id="rewards-list" class="flex flex-wrap gap-3 min-h-[30px]">
+                <span id="initial-message" class="text-gray-300">尚未獲得獎勵...</span>
+            </div>
+        </div>
+        
+        <div class="mt-4 text-sm text-gray-400 text-center" id="user-info">
+            <!-- User ID will be displayed here -->
+        </div>
+    </div>
+
+    <!-- Reward Modal -->
+    <div id="reward-modal" class="modal">
+        <div class="modal-content">
+            <div id="modal-icon" class="reward-icon"></div>
+            <h3 class="text-3xl font-bold mb-3 text-red-700">恭喜！闖關成功！</h3>
+            <p class="text-xl mb-6 text-green-800">您已成功完成第 <span id="modal-level"></span> 關，獲得了獎勵:</p>
+            <p class="text-2xl font-extrabold text-red-900 mb-6" id="modal-reward-name"></p>
+            <button id="next-level-button" class="px-6 py-3 bg-red-600 hover:bg-red-700 text-white font-bold rounded-full shadow-xl transition duration-300 transform hover:scale-105">
+                進入下一關
+            </button>
+        </div>
+    </div>
+
+    <!-- Firebase SDK Imports -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // setLogLevel('debug'); // Uncomment for debugging
+
+        // --- Global Variables and Firestore Setup ---
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+        
+        let app, db, auth, userId = null;
+        let isAuthReady = false;
+
+        if (firebaseConfig && Object.keys(firebaseConfig).length > 0) {
+            app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+            
+            // Authentication
+            onAuthStateChanged(auth, async (user) => {
+                if (user) {
+                    userId = user.uid;
+                    document.getElementById('user-info').textContent = `使用者 ID: ${userId}`;
+                    isAuthReady = true;
+                    // Once authenticated, start the game and load progress
+                    loadProgress();
+                } else {
+                    // Sign in if not already signed in
+                    try {
+                        if (initialAuthToken) {
+                            await signInWithCustomToken(auth, initialAuthToken);
+                        } else {
+                            await signInAnonymously(auth);
+                        }
+                    } catch (error) {
+                        console.error("Firebase Auth Error:", error);
+                        // Fallback to local state if auth fails
+                        isAuthReady = true;
+                        initGame(game.currentLevel);
+                    }
+                }
+            });
+        } else {
+            console.warn("Firebase configuration not found. Game progress will not be saved.");
+            isAuthReady = true;
+            initGame(game.currentLevel); // Start game without persistence
+        }
+
+        // --- Game Configuration ---
+        const CHRISTMAS_ICONS = [
+            '🎁', '🎅', '🦌', '🔔', '🍪', '🕯️', '🍬', '⛄', 
+            '🌟', '🎀', '🧦', '🧣', '🧤', '🍷', '🥧', '🌲', 
+            '❄️', '🏡', '💌', '👼', '⛪', '🚂', '🥁', '🥕'
+        ];
+
+        const LEVEL_CONFIGS = [
+            { rows: 4, cols: 4, pairs: 8, rewardName: "聖誕之星", rewardIcon: "⭐" },
+            { rows: 4, cols: 5, pairs: 10, rewardName: "薑餅人", rewardIcon: "👨‍🍳" },
+            { rows: 5, cols: 6, pairs: 15, rewardName: "雪橇", rewardIcon: "🛷" },
+            { rows: 6, cols: 6, pairs: 18, rewardName: "紅鼻子馴鹿", rewardIcon: "🔴🦌" }
+            // More levels can be added here
+        ];
+
+        // --- Game State ---
+        const game = {
+            currentLevel: 1,
+            cards: [],
+            hasFlippedCard: false,
+            lockBoard: false,
+            firstCard: null,
+            secondCard: null,
+            matchesFound: 0,
+            rewards: [],
+            maxLevel: LEVEL_CONFIGS.length,
+        };
+        
+        // --- DOM Elements ---
+        const cardGrid = document.getElementById('card-grid');
+        const levelDisplay = document.getElementById('level-display');
+        const matchesDisplay = document.getElementById('matches-display');
+        const rewardsList = document.getElementById('rewards-list');
+        const rewardModal = document.getElementById('reward-modal');
+        const modalLevel = document.getElementById('modal-level');
+        const modalRewardName = document.getElementById('modal-reward-name');
+        const modalIcon = document.getElementById('modal-icon');
+        const nextLevelButton = document.getElementById('next-level-button');
+
+        nextLevelButton.addEventListener('click', () => {
+            rewardModal.classList.remove('open');
+            rewardModal.style.display = 'none';
+            nextLevel();
+        });
+
+
+        // --- Persistence Functions ---
+
+        /**
+         * Get the Firestore document reference for the user's game progress.
+         * @returns {DocumentReference | null}
+         */
+        function getProgressDocRef() {
+            if (db && userId) {
+                // Private data path: /artifacts/{appId}/users/{userId}/christmas_memory_game/progress
+                return doc(db, 'artifacts', appId, 'users', userId, 'christmas_memory_game', 'progress');
+            }
+            return null;
+        }
+
+        /**
+         * Load game progress from Firestore.
+         */
+        function loadProgress() {
+            const docRef = getProgressDocRef();
+            if (docRef) {
+                // Use onSnapshot for real-time updates (though mainly for initial load here)
+                onSnapshot(docRef, (docSnap) => {
+                    if (docSnap.exists()) {
+                        const data = docSnap.data();
+                        game.currentLevel = data.level || 1;
+                        game.rewards = data.rewards || [];
+                        console.log("Progress loaded:", data);
+                    } else {
+                        // Document doesn't exist, use default level 1
+                        console.log("No progress found, starting at Level 1.");
+                        saveProgress(); // Create initial document
+                    }
+                    updateUI();
+                    initGame(game.currentLevel);
+                }, (error) => {
+                    console.error("Error fetching progress:", error);
+                    initGame(game.currentLevel); // Start game even if loading fails
+                });
+            } else {
+                 // Fallback if not authenticated yet, wait for onAuthStateChanged
+                 if(isAuthReady) {
+                    initGame(game.currentLevel);
+                 }
+            }
+        }
+
+        /**
+         * Save current game progress to Firestore.
+         */
+        async function saveProgress() {
+            const docRef = getProgressDocRef();
+            if (docRef) {
+                const dataToSave = {
+                    level: game.currentLevel,
+                    rewards: game.rewards,
+                    lastUpdated: new Date().toISOString()
+                };
+                try {
+                    await setDoc(docRef, dataToSave, { merge: true });
+                    console.log("Progress saved successfully.");
+                } catch (e) {
+                    console.error("Error saving document: ", e);
+                }
+            }
+        }
+
+        // --- Game Logic Functions ---
+
+        /**
+         * Fisher-Yates (Knuth) Shuffle Algorithm
+         * @param {Array<any>} array
+         */
+        function shuffle(array) {
+            let currentIndex = array.length, randomIndex;
+            while (currentIndex !== 0) {
+                randomIndex = Math.floor(Math.random() * currentIndex);
+                currentIndex--;
+                [array[currentIndex], array[randomIndex]] = [
+                    array[randomIndex], array[currentIndex]
+                ];
+            }
+            return array;
+        }
+
+        /**
+         * Initializes the card array for the current level.
+         */
+        function generateCards() {
+            const config = LEVEL_CONFIGS[game.currentLevel - 1];
+            if (!config) {
+                // If max level reached
+                return [];
+            }
+            
+            // 1. Select the required number of unique icons
+            const iconSet = CHRISTMAS_ICONS.slice(0, config.pairs);
+
+            // 2. Duplicate the icons to form pairs
+            let cardValues = [...iconSet, ...iconSet];
+
+            // 3. Shuffle the card values
+            cardValues = shuffle(cardValues);
+
+            // 4. Create the final card objects
+            game.cards = cardValues.map((value, index) => ({
+                id: index,
+                value: value,
+                isFlipped: false,
+                isMatched: false,
+            }));
+        }
+
+        /**
+         * Renders the card grid and sets up event listeners.
+         * @param {number} level
+         */
+        function initGame(level) {
+            game.currentLevel = level;
+            game.matchesFound = 0;
+            game.firstCard = null;
+            game.secondCard = null;
+            game.lockBoard = false;
+
+            const config = LEVEL_CONFIGS[level - 1];
+
+            if (!config) {
+                 // Game completed scenario
+                 cardGrid.innerHTML = `<p class="text-2xl text-center p-8 bg-yellow-900 rounded-xl">🎄 恭喜您！已完成所有關卡，成為聖誕翻牌大師！ 🎁</p>`;
+                 updateUI();
+                 return;
+            }
+
+            generateCards();
+
+            cardGrid.style.gridTemplateColumns = `repeat(${config.cols}, 1fr)`;
+            cardGrid.innerHTML = ''; // Clear existing cards
+
+            game.cards.forEach(card => {
+                const cardElement = document.createElement('div');
+                cardElement.classList.add('card', 'rounded-xl');
+                cardElement.dataset.id = card.id;
+                cardElement.dataset.value = card.value;
+
+                cardElement.innerHTML = `
+                    <div class="card-inner">
+                        <div class="card-front text-${config.rows > 4 ? 'xl' : '3xl'}">${card.value}</div>
+                        <div class="card-back text-3xl">🎅</div>
+                    </div>
+                `;
+                
+                // Add click listener
+                cardElement.addEventListener('click', handleCardClick);
+                cardGrid.appendChild(cardElement);
+            });
+
+            updateUI();
+        }
+
+        /**
+         * Handles the click event on a card.
+         * @param {Event} e 
+         */
+        function handleCardClick(e) {
+            if (game.lockBoard) return;
+
+            const clickedCardElement = e.currentTarget;
+            const cardId = parseInt(clickedCardElement.dataset.id);
+            const card = game.cards[cardId];
+
+            if (card.isFlipped || card.isMatched) return;
+
+            // Flip the card in state and visually
+            card.isFlipped = true;
+            clickedCardElement.classList.add('flipped');
+
+            if (!game.hasFlippedCard) {
+                // First card flipped
+                game.hasFlippedCard = true;
+                game.firstCard = clickedCardElement;
+                return;
+            }
+
+            // Second card flipped
+            game.secondCard = clickedCardElement;
+            game.hasFlippedCard = false; // Reset for next turn
+
+            checkForMatch();
+        }
+
+        /**
+         * Checks if the two flipped cards match.
+         */
+        function checkForMatch() {
+            const isMatch = game.firstCard.dataset.value === game.secondCard.dataset.value;
+            
+            if (isMatch) {
+                disableCards();
+            } else {
+                unflipCards();
+            }
+        }
+
+        /**
+         * Disables matched cards and updates game state.
+         */
+        function disableCards() {
+            game.lockBoard = true;
+            
+            const id1 = parseInt(game.firstCard.dataset.id);
+            const id2 = parseInt(game.secondCard.dataset.id);
+
+            // Mark state as matched
+            game.cards[id1].isMatched = true;
+            game.cards[id2].isMatched = true;
+
+            // Visually mark as matched (for slight opacity change)
+            game.firstCard.classList.add('matched');
+            game.secondCard.classList.add('matched');
+
+            // Remove listeners, though matched class should prevent further interaction
+            game.firstCard.removeEventListener('click', handleCardClick);
+            game.secondCard.removeEventListener('click', handleCardClick);
+
+            game.matchesFound++;
+            updateUI();
+
+            resetBoard();
+            
+            checkWin();
+        }
+
+        /**
+         * Flips cards back after a delay if they don't match.
+         */
+        function unflipCards() {
+            game.lockBoard = true;
+
+            setTimeout(() => {
+                // Remove visual flipped class
+                game.firstCard.classList.remove('flipped');
+                game.secondCard.classList.remove('flipped');
+
+                // Update state
+                const id1 = parseInt(game.firstCard.dataset.id);
+                const id2 = parseInt(game.secondCard.dataset.id);
+                game.cards[id1].isFlipped = false;
+                game.cards[id2].isFlipped = false;
+                
+                resetBoard();
+            }, 1000); // 1 second visibility
+        }
+
+        /**
+         * Resets the board state for the next turn.
+         */
+        function resetBoard() {
+            [game.hasFlippedCard, game.lockBoard] = [false, false];
+            [game.firstCard, game.secondCard] = [null, null];
+        }
+        
+        /**
+         * Checks if the level is complete.
+         */
+        function checkWin() {
+            const config = LEVEL_CONFIGS[game.currentLevel - 1];
+            if (game.matchesFound === config.pairs) {
+                showRewardModal(config);
+            }
+        }
+        
+        /**
+         * Shows the reward modal and updates the reward list.
+         * @param {Object} config - The level configuration object.
+         */
+        function showRewardModal(config) {
+            // Check if this reward was already added (in case of a race condition)
+            if (!game.rewards.some(r => r.level === game.currentLevel)) {
+                game.rewards.push({
+                    level: game.currentLevel,
+                    name: config.rewardName,
+                    icon: config.rewardIcon
+                });
+            }
+
+            modalLevel.textContent = game.currentLevel;
+            modalRewardName.textContent = config.rewardName;
+            modalIcon.textContent = config.rewardIcon;
+            
+            rewardModal.style.display = 'flex';
+            // Wait for display:flex to apply before adding 'open' class for animation
+            setTimeout(() => {
+                rewardModal.classList.add('open');
+            }, 10);
+            
+            updateUI();
+            saveProgress();
+        }
+
+        /**
+         * Moves the game to the next level.
+         */
+        function nextLevel() {
+            if (game.currentLevel < game.maxLevel) {
+                game.currentLevel++;
+                saveProgress(); // Save the new level
+                initGame(game.currentLevel);
+            } else {
+                 // Final completion message
+                 cardGrid.innerHTML = `<p class="text-2xl text-center p-8 bg-yellow-900 rounded-xl">🎉 遊戲圓滿結束！您已獲得所有聖誕獎勵！</p>`;
+            }
+        }
+        
+        /**
+         * Updates the UI displays (level, matches, rewards list).
+         */
+        function updateUI() {
+            levelDisplay.textContent = game.currentLevel;
+            matchesDisplay.textContent = game.matchesFound;
+            
+            // Update rewards list
+            rewardsList.innerHTML = '';
+            const initialMessage = document.getElementById('initial-message');
+            if (game.rewards.length === 0) {
+                rewardsList.innerHTML = `<span id="initial-message" class="text-gray-300">尚未獲得獎勵...</span>`;
+            } else {
+                game.rewards.forEach(reward => {
+                    const item = document.createElement('span');
+                    item.className = 'text-4xl hover:scale-110 transition duration-300 relative group';
+                    item.innerHTML = `
+                        ${reward.icon}
+                        <span class="absolute top-[-30px] left-1/2 transform -translate-x-1/2 px-2 py-1 bg-red-500 text-white text-xs rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">${reward.name}</span>
+                    `;
+                    rewardsList.appendChild(item);
+                });
+            }
+        }
+        
+        // --- Initialization ---
+        // Game starts via the onAuthStateChanged listener after Firebase auth is complete.
+        // If Firebase is not configured, it starts immediately via the fallback in the setup block.
+        
+    </script>
+</body>
+</html>
